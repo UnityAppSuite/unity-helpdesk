@@ -107,6 +107,23 @@ def extract_mentions(html):
 	return mentions
 
 
+def flatten_mentions(html):
+	"""Replace mention chips with their plain text (`@Full Name`).
+
+	For content that leaves the helpdesk (customer emails): the chip's `data-id`
+	carries an internal user id the customer must not see.
+	"""
+	if not html or "mention" not in html:
+		return html
+	soup = BeautifulSoup(html, "html.parser")
+	chips = soup.find_all("span", attrs={"data-type": "mention"})
+	if not chips:
+		return html
+	for chip in chips:
+		chip.replace_with(chip.get_text())
+	return str(soup)
+
+
 def alphanumeric_to_int(s: str) -> int | None:
 	"""
 	Get int from alphanumeric string, using regex

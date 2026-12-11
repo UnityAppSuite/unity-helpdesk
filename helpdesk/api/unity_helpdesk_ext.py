@@ -34,6 +34,8 @@ from helpdesk.api.unity_helpdesk import (
     TICKET_DOCTYPE,
 )
 from helpdesk.api.ticket import assign_ticket_to_agent
+from helpdesk.mixins.mentions import notify_mentions
+from helpdesk.utils import flatten_mentions
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_ticket_thread_components
 from helpdesk.helpdesk.doctype.hd_ticket_activity.hd_ticket_activity import (
     log_ticket_activity,
@@ -202,6 +204,8 @@ def create_ticket(
     _merge_ctx = _merge_context_for_email(raised_by)
     subject = _safe_render(subject, _merge_ctx) or subject
     message = _safe_render(message, _merge_ctx)
+    # @mentions notify colleagues; the customer gets plain "@Name" text.
+    mention_html, message = message, flatten_mentions(message)
 
     payload = {
         "doctype": TICKET_DOCTYPE,
@@ -271,6 +275,8 @@ def create_ticket(
         else:
             warning = _("Ticket created, but the email could not be sent: {0}").format(exc)
             frappe.log_error(frappe.get_traceback(), "Unity Helpdesk create_ticket reply_via_agent")
+
+    notify_mentions(mention_html, frappe.session.user, reference_ticket=doc.name)
 
     try:
         rows = frappe.get_list(
@@ -467,6 +473,8 @@ def reply(name, message, cc=None, bcc=None, attachments=None, recipients=None):
     # Personalize template placeholders ({{first_name}} etc.) from the ticket's
     # customer (raised_by) student record. Plain text is returned unchanged.
     message = _safe_render(message, _merge_context_for_email(ticket.get("raised_by")))
+    # @mentions notify colleagues; the customer gets plain "@Name" text.
+    mention_html, message = message, flatten_mentions(message)
     comms_before = frappe.db.count(
         "Communication", {"reference_doctype": TICKET_DOCTYPE, "reference_name": name}
     )
@@ -494,6 +502,7 @@ def reply(name, message, cc=None, bcc=None, attachments=None, recipients=None):
         # frappe.throw() queued the "No sender email" text in message_log; without
         # clearing it the SPA shows a red error for a reply that was in fact saved.
         frappe.clear_last_message()
+    notify_mentions(mention_html, frappe.session.user, reference_ticket=name)
     # The Communication created by reply_via_agent (or the fallback) fires the
     # search-index doc hook, which refreshes the index ASYNCHRONOUSLY — we no longer
     # rebuild it inline here (that whole-thread rebuild was seconds of reply latency).
@@ -1027,6 +1036,8 @@ def bulk_send_email(
     # Strip script tags, on* handlers, javascript: URLs, etc. before storing or sending.
     from frappe.utils import sanitize_html
     message = sanitize_html(raw_message)
+    # @mentions notify colleagues once per send; parents get plain "@Name" text.
+    mention_html, message = message, flatten_mentions(message)
     if not cstr(message).strip():
         frappe.throw(_("Message is required"))
 
@@ -1210,6 +1221,7 @@ def bulk_send_email(
         }
     ).insert(ignore_permissions=True)
     frappe.db.commit()
+    notify_mentions(mention_html, frappe.session.user)
 
     frappe.enqueue(
         "helpdesk.api.unity_helpdesk_ext._bulk_send_email_job",
@@ -1731,7 +1743,7 @@ def send_test_email(
 
     # Strip script tags, on* handlers, javascript: URLs, etc. — same as the real send.
     from frappe.utils import sanitize_html
-    message = sanitize_html(raw_message)
+    message = flatten_mentions(sanitize_html(raw_message))
     if not cstr(message).strip():
         frappe.throw(_("Message is required"))
 
