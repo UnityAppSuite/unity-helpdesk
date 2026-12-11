@@ -24,7 +24,10 @@ class HDNotification(Document):
 		return "Visit"
 
 	def get_url(self):
-		res = "/helpdesk"
+		# Land on whichever agent UI the site uses; the Unity SPA scrolls to and
+		# highlights the `#<comment>` anchor.
+		unity = frappe.db.get_single_value("HD Settings", "helpdesk_ui") == "Unity Helpdesk"
+		res = "/unity-helpdesk" if unity else "/helpdesk"
 		if self.reference_ticket:
 			res += "/tickets/" + str(self.reference_ticket)
 		if self.reference_comment:

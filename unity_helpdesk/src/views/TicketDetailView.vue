@@ -441,6 +441,7 @@
           <div class="chat-thread">
             <div
               v-for="item in timeline"
+              :id="item._type === 'comment' ? item.name : undefined"
               :key="item.name"
               class="chat-msg"
               :class="{
@@ -449,6 +450,7 @@
                 'chat-msg--customer':
                   item._type === 'comm' && item.sent_or_received === 'Received',
                 'chat-msg--comment': item._type === 'comment',
+                'chat-msg--linked': item.name === linkedNote,
               }"
             >
               <div class="chat-msg-meta">
@@ -513,6 +515,7 @@
                 <p v-if="noteEditError" class="error">{{ noteEditError }}</p>
                 <TinyMceEditor
                   v-model="noteEditHtml"
+                  :mentions="mentionAgents"
                   :min-height="200"
                   :ticket-name="props.ticketId"
                   :enable-email-template="false"
@@ -639,6 +642,7 @@
             <TinyMceEditor
               ref="editorRef"
               v-model="composerHtml"
+              :mentions="mentionAgents"
               :min-height="260"
               :ticket-name="props.ticketId"
               :enable-email-template="composeMode === 'reply'"
@@ -882,6 +886,7 @@ import {
   formatDateTime,
   getAgents,
   getTicketTypes,
+  mentionCandidates,
   openDeskPath,
   sanitize,
   stripHtml,
@@ -910,6 +915,17 @@ const unitySession = inject("unitySession", null);
 
 const ticket = ref({});
 const agents = ref([]);
+const mentionAgents = computed(() => mentionCandidates(agents.value));
+// A mention notification links to `/tickets/<id>#<note>`; that note is
+// scrolled to and highlighted once the thread loads.
+const linkedNote = computed(() => decodeURIComponent(route.hash.slice(1)));
+async function scrollToLinkedNote() {
+  if (!linkedNote.value) return;
+  await nextTick();
+  document
+    .getElementById(linkedNote.value)
+    ?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
 const ticketTypes = ref([]);
 const communications = ref([]);
 const comments = ref([]);
@@ -1914,6 +1930,8 @@ async function loadTicket({ silent = false, skipHeavy = false } = {}) {
     if (requestId === activeTicketRequestId) {
       loading.value = false;
       reloading.value = false;
+      // After `loading` clears, so the thread (not the skeleton) is rendered.
+      if (!silent) scrollToLinkedNote();
     }
   }
 }
