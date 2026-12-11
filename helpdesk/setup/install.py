@@ -62,6 +62,7 @@ def ensure_unity_custom_fields():
 		unity_ticket_sort_indexes,
 		unity_ticket_type_color_field,
 		unity_ticket_type_index,
+		unity_ticket_type_routing_fields,
 	)
 
 	unity_helpdesk_student_search_fields.execute()
@@ -71,6 +72,7 @@ def ensure_unity_custom_fields():
 	unity_bulk_email_recipients_field.execute()
 	unity_ticket_type_color_field.execute()
 	unity_team_color_field.execute()
+	unity_ticket_type_routing_fields.execute()
 	unity_canned_response_extension.execute()
 	unity_ticket_type_index.execute()
 	# Sort indexes last: they only need the columns above to exist.

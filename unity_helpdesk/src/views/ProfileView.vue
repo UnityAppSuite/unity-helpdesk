@@ -102,6 +102,13 @@
                       matches their subject/body)
                     </small>
                   </th>
+                  <th v-if="routingColumnAvailable">
+                    Routing
+                    <small class="muted" style="font-weight: normal">
+                      (team, assignee and status applied when a ticket gets this
+                      type)
+                    </small>
+                  </th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -157,6 +164,74 @@
                       <span v-else class="muted"> </span>
                     </template>
                   </td>
+                  <td v-if="routingColumnAvailable">
+                    <div
+                      v-if="editingTicketType.name === ticketType.name"
+                      class="routing-edit"
+                    >
+                      <select
+                        v-model="editingTicketType.team"
+                        title="Team"
+                        @change="editingTicketType.defaultAssignee = ''"
+                      >
+                        <option value="">No team (don't route)</option>
+                        <option
+                          v-for="team in teams"
+                          :key="team.name"
+                          :value="team.name"
+                        >
+                          {{ team.name }}
+                        </option>
+                      </select>
+                      <select
+                        v-model="editingTicketType.defaultAssignee"
+                        title="Default assignee"
+                        :disabled="!editingTicketType.team"
+                      >
+                        <option value="">Team's assignment rule</option>
+                        <option
+                          v-for="user in routingTeamMembers"
+                          :key="user"
+                          :value="user"
+                        >
+                          {{ agentLabel(user) }}
+                        </option>
+                      </select>
+                      <select
+                        v-model="editingTicketType.defaultStatus"
+                        title="Default status on type change"
+                      >
+                        <option value="">Keep status</option>
+                        <option v-for="s in ROUTING_STATUSES" :key="s">
+                          {{ s }}
+                        </option>
+                      </select>
+                    </div>
+                    <template v-else-if="ticketType.custom_team">
+                      {{ ticketType.custom_team }}
+                      <small class="muted">
+                        &middot;
+                        {{
+                          ticketType.custom_default_assignee
+                            ? agentLabel(ticketType.custom_default_assignee)
+                            : "assignment rule"
+                        }}
+                      </small>
+                      <small
+                        v-if="ticketType.custom_default_status"
+                        class="muted"
+                      >
+                        &middot; {{ ticketType.custom_default_status }}
+                      </small>
+                    </template>
+                    <small
+                      v-else-if="ticketType.custom_default_status"
+                      class="muted"
+                    >
+                      Status: {{ ticketType.custom_default_status }}
+                    </small>
+                    <span v-else class="muted">-</span>
+                  </td>
                   <td class="actions-cell">
                     <template v-if="editingTicketType.name === ticketType.name">
                       <button
@@ -185,7 +260,7 @@
                   </td>
                 </tr>
                 <tr v-if="!ticketTypes.length">
-                  <td :colspan="colorColumnAvailable ? 5 : 4" class="empty">
+                  <td :colspan="ticketTypeColumnCount" class="empty">
                     No ticket types found.
                   </td>
                 </tr>
@@ -773,6 +848,7 @@ import {
   updateTeamMembers,
   updateTicketTypeColor,
   updateTicketTypeKeywords,
+  updateTicketTypeRouting,
   updateUnitySettings,
 } from "../api";
 import MemberPicker from "@/components/MemberPicker.vue";
@@ -884,6 +960,16 @@ const colorColumnAvailable = computed(() =>
     Object.prototype.hasOwnProperty.call(t, "custom_color")
   )
 );
+// Same feature-detect for the routing fields (issue #48).
+const routingColumnAvailable = computed(() =>
+  ticketTypes.value.some((t) =>
+    Object.prototype.hasOwnProperty.call(t, "custom_team")
+  )
+);
+const ticketTypeColumnCount = computed(
+  () => 4 + colorColumnAvailable.value + routingColumnAvailable.value
+);
+const ROUTING_STATUSES = ["Open", "Replied", "Resolved", "Closed"];
 // --- Team settings state ---
 // <input type="color"> refuses a blank value, so "no colour" has to be
 // represented by a real hex in the picker. Named so the "did the admin
@@ -933,7 +1019,15 @@ const editingTicketType = reactive({
   keywordsInput: "",
   colorInput: NEUTRAL_SWATCH,
   originalColor: "",
+  team: "",
+  defaultAssignee: "",
+  defaultStatus: "",
+  originalRouting: "",
 });
+// The default assignee must belong to the routed team (the server enforces it).
+const routingTeamMembers = computed(
+  () => teams.value.find((t) => t.name === editingTicketType.team)?.users || []
+);
 
 // --- Reply template state ---
 const categories = ref([]);
@@ -1074,6 +1168,9 @@ watch(
 // Re-fetch admin data when capabilities arrive after mount (or change later).
 watch(canManageUnitySettings, (value) => {
   if (value) {
+    // The mount-time load ran before capabilities arrived, so it took the
+    // non-admin path (no keywords / routing columns). Refetch the admin view.
+    loadTicketTypes();
     loadCategories();
     loadTemplates();
     loadTeams();
@@ -1144,7 +1241,19 @@ function startTicketTypeEdit(type) {
   // neutral default when the type has no color set yet.
   editingTicketType.colorInput = type.custom_color || "#94a3b8";
   editingTicketType.originalColor = type.custom_color || "";
+  editingTicketType.team = type.custom_team || "";
+  editingTicketType.defaultAssignee = type.custom_default_assignee || "";
+  editingTicketType.defaultStatus = type.custom_default_status || "";
+  editingTicketType.originalRouting = routingKey();
   ticketTypeError.value = "";
+}
+
+function routingKey() {
+  return [
+    editingTicketType.team,
+    editingTicketType.defaultAssignee,
+    editingTicketType.defaultStatus,
+  ].join("|");
 }
 
 function cancelTicketTypeEdit() {
@@ -1152,6 +1261,10 @@ function cancelTicketTypeEdit() {
   editingTicketType.keywordsInput = "";
   editingTicketType.colorInput = "#94a3b8";
   editingTicketType.originalColor = "";
+  editingTicketType.team = "";
+  editingTicketType.defaultAssignee = "";
+  editingTicketType.defaultStatus = "";
+  editingTicketType.originalRouting = "";
 }
 
 // --- Team settings ---
@@ -1280,6 +1393,18 @@ async function saveTicketTypeEdit() {
     const newColor = editingTicketType.colorInput || "";
     if (newColor !== editingTicketType.originalColor) {
       promises.push(updateTicketTypeColor(editingTicketType.name, newColor));
+    }
+    if (
+      routingColumnAvailable.value &&
+      routingKey() !== editingTicketType.originalRouting
+    ) {
+      promises.push(
+        updateTicketTypeRouting(editingTicketType.name, {
+          team: editingTicketType.team,
+          default_assignee: editingTicketType.defaultAssignee,
+          default_status: editingTicketType.defaultStatus,
+        })
+      );
     }
     await Promise.all(promises);
 

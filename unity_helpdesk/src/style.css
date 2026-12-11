@@ -2383,6 +2383,13 @@ tbody tr.bulk-email-ticket:hover {
   cursor: pointer;
   background: transparent;
 }
+/* Ticket type routing editor: team / default assignee / default status. */
+.routing-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+}
 
 /* Team Settings member picker. Explicitly NOT a native <select multiple>: in
    that control a plain click discards the entire existing selection, which

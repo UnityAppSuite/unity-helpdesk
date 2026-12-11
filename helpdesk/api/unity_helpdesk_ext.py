@@ -215,7 +215,12 @@ def create_ticket(
     # them green. Field is created by patches.unity_helpdesk_portal_origin_fields.
     if frappe.db.has_column(TICKET_DOCTYPE, "custom_via_unity_portal"):
         payload["custom_via_unity_portal"] = 1
-    doc = frappe.get_doc(payload).insert()
+    doc = frappe.get_doc(payload)
+    if assignee:
+        # Routing by ticket type must not move the team or assign over the
+        # agent picked here (helpdesk/api/unity_ticket_routing.py).
+        doc.flags.unity_explicit_assignee = assignee
+    doc.insert()
 
     if assignee:
         try:
@@ -315,7 +320,11 @@ def update_ticket(
     on_hold_selected = status == "On Hold"
     previous_hold_reason = ticket.get("custom_hold_reason") if _has_field(TICKET_DOCTYPE, "custom_hold_reason") else None
 
-    if assignee is not None:
+    # The SPA detail page always sends the current assignee. Only a real change
+    # is an explicit choice; an unchanged value must leave ticket-type routing
+    # (helpdesk/api/unity_ticket_routing.py) free to reassign.
+    current_assignees = frappe.parse_json(ticket.get("_assign") or "[]") or []
+    if assignee is not None and (assignee not in current_assignees if assignee else current_assignees):
         if assignee:
             try:
                 assign_ticket_to_agent(name, assignee)
@@ -332,6 +341,7 @@ def update_ticket(
         # endpoint returns would show the old team. Nothing has been set() on
         # `ticket` yet, so reloading here loses no pending edit.
         ticket.reload()
+        ticket.flags.unity_explicit_assignee = assignee
 
     if status:
         if not on_hold_selected and status not in STATUS_OPTIONS:
