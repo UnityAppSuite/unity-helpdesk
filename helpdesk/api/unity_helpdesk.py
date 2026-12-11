@@ -14,6 +14,7 @@ from frappe.query_builder.functions import Coalesce, Count, Sum
 from frappe.utils import add_days, add_months, cint, cstr, get_datetime, get_first_day, get_last_day, get_url, getdate, nowdate
 
 from helpdesk.api.ticket import assign_ticket_to_agent
+from helpdesk.api.unity_ticket_routing import ROUTING_FIELDS, get_ticket_type_routing, is_team_member
 from helpdesk.helpdesk.doctype.hd_ticket.api import (
 	get_one as get_ticket_doc,
 	get_ticket_thread_components,
@@ -4946,6 +4947,10 @@ def list_ticket_types_with_keywords():
 	fields = ["name", "description", "priority", "keywords"]
 	if frappe.db.has_column("HD Ticket Type", "custom_color"):
 		fields.append("custom_color")
+	# Same feature-detect contract as custom_color: the SPA hides the routing
+	# columns when the keys are absent (patch unity_ticket_type_routing_fields).
+	if all(frappe.db.has_column("HD Ticket Type", f) for f in ROUTING_FIELDS):
+		fields.extend(ROUTING_FIELDS)
 	rows = frappe.get_all(
 		"HD Ticket Type",
 		fields=fields,
@@ -5013,6 +5018,46 @@ def update_ticket_type_keywords(name, keywords=None):
 	frappe.db.set_value("HD Ticket Type", name, "keywords", joined)
 	frappe.cache().delete_value(_TICKET_TYPE_KEYWORD_CACHE_KEY)
 	return {"name": name, "keywords": cleaned}
+
+
+@frappe.whitelist()
+def update_ticket_type_routing(name, team=None, default_assignee=None, default_status=None):
+	"""Set where tickets of a type are routed (issue #48): team, default assignee
+	and default status, each blank to clear. Admins only - same gate as
+	update_ticket_type_keywords. Routing itself: helpdesk/api/unity_ticket_routing.py.
+	"""
+	capabilities = _require_unity_access()
+	if not capabilities.can_manage_unity_settings:
+		frappe.throw(_("You are not allowed to manage ticket types"), frappe.PermissionError)
+	name = cstr(name or "").strip()
+	if not name:
+		frappe.throw(_("Ticket type name is required"))
+	if not frappe.db.exists("HD Ticket Type", name):
+		frappe.throw(_("Ticket type {0} not found").format(name), frappe.DoesNotExistError)
+	if not all(frappe.db.has_column("HD Ticket Type", f) for f in ROUTING_FIELDS):
+		frappe.throw(_("Ticket type routing is not installed on this site. Run bench migrate."))
+
+	team = cstr(team or "").strip()
+	default_assignee = cstr(default_assignee or "").strip()
+	default_status = cstr(default_status or "").strip()
+	if team and not frappe.db.exists("HD Team", team):
+		frappe.throw(_("Team {0} not found").format(team))
+	if default_assignee and not team:
+		frappe.throw(_("Pick a team before a default assignee"))
+	# Assigning an outsider would make the ToDo hook (unity_agent_group) pull
+	# the ticket straight back out of the routed team.
+	if default_assignee and not is_team_member(team, default_assignee):
+		frappe.throw(_("{0} is not a member of team {1}").format(default_assignee, team))
+	if default_status and default_status not in STATUS_OPTIONS:
+		frappe.throw(_("Invalid ticket status"))
+
+	values = {
+		"custom_team": team or None,
+		"custom_default_assignee": default_assignee or None,
+		"custom_default_status": default_status or None,
+	}
+	frappe.db.set_value("HD Ticket Type", name, values)
+	return {"name": name, **values}
 
 
 def _agent_group_options():
@@ -5788,6 +5833,14 @@ def bulk_update_tickets(names, field, value=None):
 					if not frappe.db.get_value(TICKET_DOCTYPE, name, "resolution_date"):
 						updates["resolution_date"] = frappe.utils.now_datetime()
 				frappe.db.set_value(TICKET_DOCTYPE, name, updates)
+			elif field_name == "ticket_type" and get_ticket_type_routing(clean_value):
+				# A type that routes (team / assignee / status) needs the controller:
+				# a raw write would skip HDTicket's routing hooks
+				# (helpdesk/api/unity_ticket_routing.py), so bulk would disagree with
+				# the inline edit. Types without routing keep the fast path.
+				ticket = frappe.get_doc(TICKET_DOCTYPE, name)
+				ticket.ticket_type = clean_value
+				ticket.save()
 			elif field_name in BULK_FAST_PATH_FIELDS:
 				# Raw column update bypasses `on_update` which rebuilds the
 				# search index on every save. None of these fields participate

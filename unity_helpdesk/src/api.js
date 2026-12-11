@@ -372,6 +372,18 @@ export async function updateTicketTypeColor(name, color) {
   });
 }
 
+export async function updateTicketTypeRouting(
+  name,
+  { team, default_assignee, default_status }
+) {
+  return call("helpdesk.api.unity_helpdesk.update_ticket_type_routing", {
+    name,
+    team: team || "",
+    default_assignee: default_assignee || "",
+    default_status: default_status || "",
+  });
+}
+
 // --- Team Settings (admin only; all four gate on can_manage_unity_settings) ---
 
 export async function listTeams() {

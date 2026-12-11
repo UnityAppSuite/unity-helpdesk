@@ -14,6 +14,7 @@ from pypika.functions import Count
 from pypika.queries import Query
 from pypika.terms import Criterion
 
+from helpdesk.api.unity_ticket_routing import assign_routed_ticket, route_by_ticket_type
 from helpdesk.consts import DEFAULT_TICKET_PRIORITY, DEFAULT_TICKET_TYPE
 from helpdesk.helpdesk.doctype.hd_ticket_activity.hd_ticket_activity import (
 	log_ticket_activity,
@@ -212,6 +213,7 @@ class HDTicket(Document):
 	def before_validate(self):
 		self.check_update_perms()
 		self.set_ticket_type()
+		route_by_ticket_type(self)
 		self.set_raised_by()
 		self.set_contact()
 		self.set_customer()
@@ -250,6 +252,7 @@ class HDTicket(Document):
 		
 		self.handle_ticket_activity_update()
 		self.remove_assignment_if_not_in_team()
+		assign_routed_ticket(self)
 		self.publish_update()
 		self.update_search_index()
 		# The Unity message-search body is built from the ticket's subject + thread

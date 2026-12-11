@@ -45,3 +45,4 @@ helpdesk.patches.unity_bulk_email_batch_id_field
 helpdesk.patches.unity_search_field_widths
 helpdesk.patches.unity_ticket_sort_indexes
 helpdesk.patches.unity_team_color_field
+helpdesk.patches.unity_ticket_type_routing_fields
