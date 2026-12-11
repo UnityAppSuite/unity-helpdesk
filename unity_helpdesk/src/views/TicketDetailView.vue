@@ -2096,6 +2096,10 @@ async function saveTicket() {
   saving.value = true;
   actionError.value = "";
   const isOnHold = form.status === "On Hold" ? 1 : form.is_on_hold ? 1 : 0;
+  // A type change can route the ticket server-side (team / assignee / status,
+  // helpdesk/api/unity_ticket_routing.py), which the optimistic patch below
+  // can't predict - reconcile from the server after the save.
+  const typeChanged = form.ticket_type !== (ticket.value?.ticket_type || "");
   // Reflect the change immediately — BEFORE the POST — so the header/badge updates
   // instantly regardless of the (core-Frappe) save time. No full loadTicket() (which
   // blanks the page to a skeleton and re-runs the student-context chain). Reconciled
@@ -2130,6 +2134,7 @@ async function saveTicket() {
       hold_to: form.hold_to,
       hold_reason: form.hold_reason,
     });
+    if (typeChanged) await loadTicket({ silent: true, skipHeavy: true });
   } catch (err) {
     actionError.value = err.message;
     // Save failed — reconcile the optimistic change back to server truth.
