@@ -10,7 +10,8 @@ on benches carrying the full Walnut app set (see test_unity_agent_candidates.py)
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from helpdesk.api.unity_helpdesk_ext import add_comment, reply, update_comment
+from helpdesk.api.unity_helpdesk import _get_capabilities
+from helpdesk.api.unity_helpdesk_ext import add_comment, get_ticket_detail, reply, update_comment
 from helpdesk.utils import extract_mentions, flatten_mentions
 
 
@@ -95,6 +96,25 @@ class TestUnityMentions(FrappeTestCase):
 		self.assertIn("@Agent A", comm["content"])
 		self.assertNotIn(self.a, comm["content"])
 		self.assertNotIn("data-type", comm["content"])
+
+	def test_mentioned_agent_can_open_unassigned_ticket(self):
+		viewer = next(
+			(
+				u
+				for u in frappe.get_all("HD Agent", filters={"is_active": 1}, pluck="user")
+				if not _get_capabilities(u).can_view_all_tickets
+				and u not in (self.ticket.get("_assign") or "")
+			),
+			None,
+		)
+		if not viewer:
+			self.skipTest("needs an active agent without view-all access")
+		frappe.set_user(viewer)
+		self.assertRaises(frappe.PermissionError, get_ticket_detail, self.ticket.name)
+		frappe.set_user("Administrator")
+		add_comment(self.ticket.name, f"<p>{_chip(viewer, 'V')}</p>")
+		frappe.set_user(viewer)
+		self.assertEqual(get_ticket_detail(self.ticket.name)["name"], self.ticket.name)
 
 	def test_notification_links_to_unity_note(self):
 		previous_ui = frappe.db.get_single_value("HD Settings", "helpdesk_ui")
