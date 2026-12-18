@@ -287,6 +287,7 @@
             Email Message
             <TinyMceEditor
               v-model="composer.message"
+              :mentions="mentionAgents"
               :min-height="260"
               placeholder="Write the email that should be sent to the customer"
               :enable-email-template="true"
@@ -724,6 +725,7 @@
             Message
             <TinyMceEditor
               v-model="bulkEmail.message"
+              :mentions="mentionAgents"
               :min-height="240"
               placeholder="Compose the email message"
               :enable-email-template="true"
@@ -1108,6 +1110,7 @@ import {
   call,
   initials,
   getAgents,
+  mentionCandidates,
   getTicketTypes,
   getUnityProfile,
   redirectToLogin,
@@ -1125,6 +1128,7 @@ const profile = ref({});
 const profileMenuOpen = ref(false);
 const brandLogo = "/assets/helpdesk/unity_helpdesk/favicon.svg";
 const agents = ref([]);
+const mentionAgents = computed(() => mentionCandidates(agents.value));
 const ticketTypes = ref([]);
 const openComposer = ref(false);
 const composerSaving = ref(false);

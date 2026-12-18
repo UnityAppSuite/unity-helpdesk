@@ -263,6 +263,17 @@ export function extractError(payload) {
   return "";
 }
 
+// @mention picker entries for TinyMceEditor: active agents, keyed by user id
+// (what helpdesk.mixins.mentions.notify_mentions matches against HD Agent.user).
+export function mentionCandidates(agents = []) {
+  return agents
+    .filter((agent) => agent.is_active && agent.user)
+    .map((agent) => ({
+      email: agent.user,
+      label: (agent.full_name || "").trim() || agent.user,
+    }));
+}
+
 export function stripHtml(value = "") {
   const el = document.createElement("div");
   el.innerHTML = value || "";

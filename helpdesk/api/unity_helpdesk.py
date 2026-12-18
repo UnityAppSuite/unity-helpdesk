@@ -243,8 +243,16 @@ def _require_ticket_access(name, capabilities=None):
 	if not row:
 		frappe.throw(_("Ticket not found"), frappe.DoesNotExistError)
 	assigned = frappe.parse_json(row.get("_assign") or "[]") or []
-	if _session_user() not in assigned:
-		frappe.throw(_("You do not have access to this ticket"), frappe.PermissionError)
+	user = _session_user()
+	if user in assigned:
+		return
+	# An @mention invites the colleague in: they work the ticket like an assignee.
+	if frappe.db.exists(
+		"HD Notification",
+		{"reference_ticket": name, "user_to": user, "notification_type": "Mention"},
+	):
+		return
+	frappe.throw(_("You do not have access to this ticket"), frappe.PermissionError)
 
 
 def _parse_json(value, fallback):

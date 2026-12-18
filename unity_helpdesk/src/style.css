@@ -2759,6 +2759,18 @@ tbody tr.bulk-email-ticket:hover {
   background: #fef3c7;
   color: #b45309;
 }
+/* Note opened from a mention notification (`#<note>` in the URL). */
+.chat-msg--linked {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+/* @mention chip (helpdesk.utils.extract_mentions markup). */
+.safe-html .mention {
+  background: var(--accent-light);
+  border-radius: 4px;
+  color: var(--accent-hover);
+  font-weight: 500;
+  padding: 0 2px;
+}
 
 /* "(edited)" marker on an internal note that has been rewritten by its author. */
 .chat-msg-edited {

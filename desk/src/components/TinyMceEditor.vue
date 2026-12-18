@@ -44,6 +44,9 @@ interface Props {
   ticketName?: string | null;
   enableEmailTemplate?: boolean;
   enableAttach?: boolean;
+  // @mention picker candidates. Omit to disable mentions (e.g. reusable templates,
+  // where a stored mention would notify on every use).
+  mentions?: { email: string; label: string }[];
 }
 
 interface Emits {
@@ -110,6 +113,12 @@ const editorConfig = computed(() => ({
       padding-left: 0.75rem;
       color: #475569;
     }
+    .mention {
+      background: #eef2ff;
+      border-radius: 4px;
+      color: #4338ca;
+      padding: 0 2px;
+    }
   `,
   setup: (editor: any) => {
     editor.ui.registry.addButton("templates", {
@@ -126,6 +135,44 @@ const editorConfig = computed(() => ({
         tooltip: "Attach files",
         onAction: () => {
           emit("attach");
+        },
+      });
+    }
+    if (props.mentions) {
+      // Inserts the markup helpdesk.utils.extract_mentions parses server-side.
+      // `props.mentions` is read per keystroke (not here), so the agent list
+      // loading later never re-initialises the editor.
+      editor.ui.registry.addAutocompleter("mentions", {
+        trigger: "@",
+        minChars: 0,
+        columns: 1,
+        maxResults: 10,
+        fetch: (pattern: string) => {
+          const query = pattern.toLowerCase();
+          return Promise.resolve(
+            (props.mentions || [])
+              .filter(
+                (m) =>
+                  m.label.toLowerCase().includes(query) ||
+                  m.email.toLowerCase().includes(query)
+              )
+              .slice(0, 10)
+              .map((m) => ({
+                type: "autocompleteitem",
+                value: m.email,
+                text: m.label,
+                meta: { label: m.label },
+              }))
+          );
+        },
+        onAction: (api: any, rng: Range, value: string, meta: any) => {
+          const email = editor.dom.encode(value);
+          const label = editor.dom.encode(meta.label);
+          editor.selection.setRng(rng);
+          editor.insertContent(
+            `<span class="mention" data-type="mention" data-id="${email}" data-label="${label}" contenteditable="false">@${label}</span>&nbsp;`
+          );
+          api.hide();
         },
       });
     }
