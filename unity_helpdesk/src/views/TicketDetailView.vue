@@ -889,6 +889,7 @@ import {
   mentionCandidates,
   openDeskPath,
   sanitize,
+  splitEmailAddresses,
   stripHtml,
   uploadAttachment,
 } from "../api";
@@ -978,12 +979,6 @@ const replyBccRef = ref(null);
 let recipientsPrefilledFor = "";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function splitAddressList(value) {
-  return String(value || "")
-    .split(/[,;]+/)
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-}
 
 function latestMessageCc() {
   const comms = (ticket.value?.thread || communications.value || []).filter(
@@ -993,11 +988,11 @@ function latestMessageCc() {
   const last = [...comms].sort(
     (a, b) => new Date(b.creation) - new Date(a.creation)
   )[0];
-  return splitAddressList(last?.cc);
+  return splitEmailAddresses(last?.cc);
 }
 
 function defaultReplyTo() {
-  return splitAddressList(ticket.value?.raised_by);
+  return splitEmailAddresses(ticket.value?.raised_by);
 }
 
 const isDefaultTo = computed(() => {

@@ -280,6 +280,22 @@ export function stripHtml(value = "") {
   return el.textContent || el.innerText || "";
 }
 
+// Split a typed, pasted or raw-header address list into unique lowercased bare
+// addresses: `"Gore, Adi" <adi@x.com>, b@x.com` -> ["adi@x.com", "b@x.com"].
+// Text that isn't an address is kept, so the caller can flag it as invalid.
+export function splitEmailAddresses(value) {
+  const addresses = String(value || "")
+    // Unfold long headers; any newline left after this separates addresses.
+    .replace(/\r?\n[ \t]+/g, " ")
+    // Quoted names go first: they may contain a comma or semicolon.
+    .replace(/"(?:\\.|[^"\\])*"\s*(?=<)/g, "")
+    .replace(/[^,;<>\n]*<\s*([^<>\s]+)\s*>/g, " $1 ")
+    .toLowerCase()
+    .split(/[,;\s]+/)
+    .filter(Boolean);
+  return [...new Set(addresses)];
+}
+
 export function initials(name = "") {
   const parts = name.split(/[ .@_-]+/).filter(Boolean);
   return (parts[0]?.[0] || "U") + (parts[1]?.[0] || "");

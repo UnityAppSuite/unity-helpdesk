@@ -47,6 +47,7 @@
 // highlighted rather than dropped, so a typo is visible and fixable instead of
 // silently vanishing — the backend rejects the send until it's corrected.
 import { ref } from "vue";
+import { splitEmailAddresses } from "../api";
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -67,13 +68,6 @@ function focusInput() {
   inputRef.value?.focus();
 }
 
-function splitAddresses(text) {
-  return String(text || "")
-    .split(/[,;\s]+/)
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-}
-
 function add(addresses) {
   const next = [...props.modelValue];
   for (const email of addresses) {
@@ -90,7 +84,7 @@ function remove(email) {
 }
 
 function commitDraft() {
-  const parts = splitAddresses(draft.value);
+  const parts = splitEmailAddresses(draft.value);
   draft.value = "";
   if (parts.length) add(parts);
 }
@@ -116,7 +110,8 @@ function onPaste(e) {
   const text = e.clipboardData?.getData("text") || "";
   if (!/[,;\s]/.test(text.trim())) return; // single token: let it type normally
   e.preventDefault();
-  add(splitAddresses(`${draft.value} ${text}`));
+  // Newline, not space: a typed address must not read as the pasted one's name.
+  add(splitEmailAddresses(`${draft.value}\n${text.trim()}`));
   draft.value = "";
 }
 
