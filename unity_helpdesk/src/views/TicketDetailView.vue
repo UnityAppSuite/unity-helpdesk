@@ -639,6 +639,15 @@
                 />
               </div>
             </div>
+            <ReplyDraft
+              v-if="unitySession?.capabilities?.has_intelligence"
+              v-show="composeMode === 'reply'"
+              :ticket-id="props.ticketId"
+              :html="composerDrafts.reply"
+              :composer-empty="!hasMeaningfulHtml(composerDrafts.reply)"
+              :refresh-key="replyDraftKey"
+              @fill="fillReply"
+            />
             <TinyMceEditor
               ref="editorRef"
               v-model="composerHtml"
@@ -878,6 +887,7 @@ import { computed, inject, nextTick, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import TinyMceEditor from "@desk/components/TinyMceEditor.vue";
 import EmailChipInput from "../components/EmailChipInput.vue";
+import ReplyDraft from "../components/ReplyDraft.vue";
 import {
   AuthRedirectError,
   call,
@@ -945,19 +955,25 @@ const composerDrafts = reactive({ reply: "", comment: "" });
 function draftKey(mode) {
   return `unity:draft:${props.ticketId || "new"}:${mode}`;
 }
+function setComposerDraft(mode, val) {
+  const value = val || "";
+  composerDrafts[mode] = value;
+  try {
+    const k = draftKey(mode);
+    if (value.trim()) sessionStorage.setItem(k, value);
+    else sessionStorage.removeItem(k);
+  } catch {
+    /* sessionStorage unavailable — in-memory draft still works */
+  }
+}
+// Suggested reply: always goes to the Reply tab, also while a note is open.
+function fillReply(html) {
+  setComposerDraft("reply", html);
+}
+const replyDraftKey = ref(0); // changes after a send, to ask for a new draft
 const composerHtml = computed({
   get: () => composerDrafts[composeMode.value] || "",
-  set: (val) => {
-    const value = val || "";
-    composerDrafts[composeMode.value] = value;
-    try {
-      const k = draftKey(composeMode.value);
-      if (value.trim()) sessionStorage.setItem(k, value);
-      else sessionStorage.removeItem(k);
-    } catch {
-      /* sessionStorage unavailable — in-memory draft still works */
-    }
-  },
+  set: (val) => setComposerDraft(composeMode.value, val),
 });
 const composerAttachments = ref([]);
 // ---- Reply recipients -------------------------------------------------------
@@ -2182,6 +2198,7 @@ async function sendReply() {
       ),
     });
     await resetComposer();
+    replyDraftKey.value += 1;
     // Per-reply redirect only: the next reply goes back to the ticket's sender,
     // with Cc carried over from what was just sent (reply-all continuity). Bcc
     // is a one-off choice and is cleared.

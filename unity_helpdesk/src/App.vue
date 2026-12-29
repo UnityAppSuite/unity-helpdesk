@@ -45,6 +45,13 @@
         >
           Dashboard
         </RouterLink>
+        <RouterLink
+          v-if="hasIntelligence"
+          to="/intelligence"
+          @click="sidebarOpen = false"
+        >
+          Intelligence
+        </RouterLink>
         <template v-if="canManageUnitySettings">
           <p>Management</p>
           <RouterLink
@@ -1365,6 +1372,7 @@ const canViewMyTickets = computed(
 const canViewAllTickets = computed(
   () => !!capabilities.value.can_view_all_tickets
 );
+const hasIntelligence = computed(() => !!capabilities.value.has_intelligence);
 const canManageAgents = computed(() => !!capabilities.value.can_manage_agents);
 const canManageUnitySettings = computed(
   () => !!capabilities.value.can_manage_unity_settings
@@ -1455,6 +1463,10 @@ function enforceRouteAccess() {
     return;
   }
   if (route.path === "/tickets/all" && !canViewAllTickets.value) {
+    router.replace("/tickets/my");
+    return;
+  }
+  if (route.path === "/intelligence" && !hasIntelligence.value) {
     router.replace("/tickets/my");
     return;
   }
