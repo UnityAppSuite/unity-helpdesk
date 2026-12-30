@@ -237,7 +237,7 @@
               <th>Latest first</th>
               <th>Without age</th>
             </tr>
-            <tr v-for="[key, label] in MEASURES" :key="key">
+            <tr v-for="[key, label] in measured" :key="key">
               <td>{{ label }}</td>
               <td>{{ percent(jobs.evaluation.result.latest_first[key]) }}</td>
               <td>{{ percent(jobs.evaluation.result.without_age[key]) }}</td>
@@ -290,6 +290,7 @@ const API = "unity_helpdesk_intelligence.api.";
 const MEASURES = [
   ["first_correct", "First suggestion is correct"],
   ["in_first_five", "Correct answer is in the first five"],
+  ["in_first_fifteen", "Correct answer is in the first fifteen"],
   ["no_suggestion", "No suggestion"],
 ];
 const DRAFT_MEASURES = [
@@ -399,6 +400,10 @@ const loadAnswers = (next) =>
 const jobs = reactive({ history: null, evaluation: null });
 // Only there if a local AI is set up in HI Settings.
 const aiResult = computed(() => jobs.evaluation?.result?.ai);
+// A result from an older version of the app can have fewer lines.
+const measured = computed(() =>
+  MEASURES.filter(([key]) => key in jobs.evaluation.result.latest_first)
+);
 const running = (job) => job?.state === "Running";
 let timer = null;
 
