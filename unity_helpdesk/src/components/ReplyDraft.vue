@@ -7,15 +7,7 @@
         Read it before you send it.
         <button type="button" class="link-btn" @click="clear">Clear</button>
       </template>
-      <span v-else class="muted">{{
-        data.draft
-          ? "A draft is available."
-          : data.no_draft_because !== "No good match"
-          ? `${data.no_draft_because}.`
-          : data.suggestions.length
-          ? "No draft: no earlier reply is close enough."
-          : "No earlier reply is similar. The system learns the reply that you send."
-      }}</span>
+      <span v-else class="muted">{{ draftStatus(data) }}</span>
       <button
         v-if="data.draft && (!usedHtml || composerEmpty)"
         type="button"
@@ -28,31 +20,18 @@
         v-if="data.suggestions.length"
         type="button"
         class="link-btn"
-        :aria-expanded="open"
-        @click="open = !open"
+        @click="emit('open')"
       >
-        {{ open ? "Hide" : "Show" }} suggestions ({{ data.suggestions.length }})
+        See suggestions ({{ data.suggestions.length }})
       </button>
     </p>
-    <ul v-if="open" class="reply-draft-list">
-      <li v-for="item in data.suggestions" :key="item.answer">
-        <div class="muted">{{ describe(item) }}</div>
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <div class="reply-draft-text" v-html="sanitize(item.html)" />
-        <div v-if="item.broken_links?.length" class="error">
-          The page in this reply was not found.
-        </div>
-        <button type="button" class="btn secondary small" @click="use(item)">
-          Use this
-        </button>
-      </li>
-    </ul>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { call, formatDate, sanitize, stripHtml } from "../api";
+import { call, stripHtml } from "../api";
+import { describeSuggestion, draftStatus } from "../suggestions";
 
 const props = defineProps({
   ticketId: { type: String, required: true },
@@ -60,12 +39,10 @@ const props = defineProps({
   composerEmpty: { type: Boolean, default: true },
   refreshKey: { type: [String, Number], default: "" },
 });
-const emit = defineEmits(["fill"]);
+const emit = defineEmits(["fill", "open", "loaded"]);
 
 const API = "unity_helpdesk_intelligence.api.";
-const LAYER = { Archive: "Old answer" };
 const data = ref(null);
-const open = ref(false);
 const picked = ref(null); // the suggestion that the agent chose, if any
 const usedHtml = ref("");
 let request = 0;
@@ -98,14 +75,9 @@ const source = computed(
     data.value?.suggestions.find((s) => s.answer === data.value.draft?.answer)
 );
 const isOld = computed(() => source.value?.layer === "Archive");
-const about = computed(() => (source.value ? describe(source.value) : ""));
-
-function describe(item) {
-  const last = item.last_used_on
-    ? `last used ${formatDate(item.last_used_on)}`
-    : "date not known";
-  return `${LAYER[item.layer] || item.layer}, ${item.match} match, ${last}.`;
-}
+const about = computed(() =>
+  source.value ? describeSuggestion(source.value) : ""
+);
 
 function fill(html) {
   remember(html);
@@ -128,15 +100,19 @@ function useDraft() {
 }
 
 function use(item) {
-  if (!mayReplace()) return;
-  picked.value = item;
-  open.value = false;
-  fill(item.html);
-  // Tells the system which reply was chosen. The reply works without it.
-  call(`${API}select_answer`, {
-    ticket: props.ticketId,
-    answer: item.answer,
-  }).catch(() => {});
+  if (!mayReplace()) return false;
+  const { draft } = data.value || {};
+  const isDraft = item.answer === draft?.answer;
+  picked.value = isDraft ? null : item;
+  fill(isDraft ? draft.html : item.html);
+  // Tells the system which suggestion was chosen. The reply works without it.
+  if (data.value?.suggestions.some((s) => s.answer === item.answer)) {
+    call(`${API}select_answer`, {
+      ticket: props.ticketId,
+      answer: item.answer,
+    }).catch(() => {});
+  }
+  return true;
 }
 
 function clear() {
@@ -149,16 +125,18 @@ async function load() {
   request += 1;
   const current = request;
   data.value = null;
-  open.value = false;
   picked.value = null;
+  emit("loaded", undefined);
   usedHtml.value = remembered();
   let result;
   try {
     result = await call(`${API}get_draft`, { ticket: props.ticketId });
   } catch {
-    return; // the reply box works without a draft
+    result = null; // the reply box works without a draft
   }
-  if (current !== request || !result?.enabled) return;
+  if (current !== request) return;
+  emit("loaded", result?.enabled ? result : null);
+  if (!result?.enabled) return;
   data.value = result;
   const untouched =
     props.composerEmpty || (usedHtml.value && same(props.html, usedHtml.value));
@@ -168,6 +146,7 @@ async function load() {
 }
 
 watch(() => [props.ticketId, props.refreshKey], load, { immediate: true });
+defineExpose({ use });
 </script>
 
 <style scoped>
@@ -183,20 +162,5 @@ watch(() => [props.ticketId, props.refreshKey], load, { immediate: true });
 }
 .reply-draft-old {
   color: var(--danger);
-}
-.reply-draft-list {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  max-height: 320px;
-  overflow: auto;
-}
-.reply-draft-list li {
-  border-top: 1px solid var(--border);
-  padding: 10px 0;
-}
-.reply-draft-text {
-  margin: 4px 0 8px;
-  overflow-wrap: anywhere;
 }
 </style>

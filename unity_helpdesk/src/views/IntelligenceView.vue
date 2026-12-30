@@ -1,6 +1,6 @@
 <template>
   <section class="page intelligence">
-    <div v-if="canReview" class="intelligence-tabs" role="tablist">
+    <div class="intelligence-tabs" role="tablist">
       <button
         v-for="item in tabs"
         :key="item.value"
@@ -15,64 +15,6 @@
       </button>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-
-    <section v-if="tab === 'find'" class="detail-section">
-      <h3>Find an answer</h3>
-      <div class="detail-body stack">
-        <form class="intelligence-search" @submit.prevent="find">
-          <input
-            v-model="question"
-            type="text"
-            aria-label="Question"
-            placeholder="Type the question of the parent"
-          />
-          <button class="btn" :disabled="busy || !question.trim()">Find</button>
-        </form>
-        <p v-if="found && !found.length" class="muted">
-          No earlier reply is similar.
-        </p>
-        <article v-for="item in found || []" :key="item.answer">
-          <div class="muted">{{ describe(item) }}</div>
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <div class="intelligence-text" v-html="sanitize(item.html)" />
-          <div v-if="item.matched_question" class="muted">
-            Earlier question: {{ item.matched_question }}
-          </div>
-          <template v-if="fixing === item.answer">
-            <label>
-              Correct answer. Leave it empty if there is none.
-              <textarea v-model="correction" rows="4"></textarea>
-            </label>
-            <div class="intelligence-actions">
-              <button
-                type="button"
-                class="btn small"
-                :disabled="busy || correction.trim() === item.text.trim()"
-                @click="sendCorrection(item)"
-              >
-                Send correction
-              </button>
-              <button
-                type="button"
-                class="btn secondary small"
-                @click="fixing = ''"
-              >
-                Cancel
-              </button>
-            </div>
-          </template>
-          <button
-            v-else
-            type="button"
-            class="btn secondary small"
-            @click="startCorrection(item)"
-          >
-            Wrong or old
-          </button>
-        </article>
-        <p v-if="notice" role="status">{{ notice }}</p>
-      </div>
-    </section>
 
     <template v-if="tab === 'review'">
       <div v-if="insights" class="metrics">
@@ -317,7 +259,7 @@ import { computed, inject, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { AuthRedirectError, call, formatDate, sanitize } from "../api";
 
 const emit = defineEmits(["title"]);
-emit("title", "Intelligence", "Answers learned from earlier replies");
+emit("title", "Intelligence", "Review and set up what the helpdesk learned");
 
 const API = "unity_helpdesk_intelligence.api.";
 const MEASURES = [
@@ -331,17 +273,15 @@ const canManageSettings = computed(
   () => !!session?.capabilities?.can_manage_unity_settings
 );
 
-const tab = ref("find");
+const tab = ref("review");
 const busy = ref(false);
 const error = ref("");
-const notice = ref("");
 const queue = reactive({ corrections: [], answers: [] });
 const insights = ref(null);
 const toReview = computed(
   () => queue.corrections.length + queue.answers.length
 );
 const tabs = computed(() => [
-  { value: "find", label: "Find an answer" },
   {
     value: "review",
     label: toReview.value ? `Review (${toReview.value})` : "Review",
@@ -366,48 +306,6 @@ async function run(fn) {
 
 const times = (n) => (n === 1 ? "1 time" : `${n || 0} times`);
 const percent = (n) => `${Math.round((n || 0) * 100)}%`;
-function describe(item) {
-  const layer = item.layer === "Archive" ? "Old answer" : item.layer;
-  return `${layer}, ${item.match} match, sent ${times(
-    item.times_used
-  )}, last ${formatDate(item.last_used_on)}.`;
-}
-
-// ---- Find -------------------------------------------------------------------
-const question = ref("");
-const found = ref(null);
-const fixing = ref("");
-const correction = ref("");
-
-function find() {
-  notice.value = "";
-  fixing.value = "";
-  return run(async () => {
-    const res = await call(`${API}get_suggestions`, { query: question.value });
-    found.value = res.suggestions;
-    if (!res.enabled) notice.value = "Suggestions are turned off in settings.";
-  });
-}
-
-function startCorrection(item) {
-  fixing.value = item.answer;
-  correction.value = item.text;
-}
-
-function sendCorrection(item) {
-  return run(async () => {
-    const res = await call(`${API}propose_correction`, {
-      answer: item.answer,
-      new_answer: correction.value.trim() || null,
-    });
-    await find();
-    notice.value =
-      res.status === "Approved"
-        ? "The correction is in use now."
-        : "The correction was sent to a reviewer.";
-    if (canReview.value) await loadReview();
-  });
-}
 
 // ---- Review -----------------------------------------------------------------
 const metrics = computed(() => {
