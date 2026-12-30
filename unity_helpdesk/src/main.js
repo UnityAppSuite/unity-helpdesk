@@ -22,6 +22,10 @@ const routes = [
     component: () => import("./views/TicketDetailView.vue"),
     props: true,
   },
+  {
+    path: "/intelligence",
+    component: () => import("./views/IntelligenceView.vue"),
+  },
   { path: "/agents", redirect: "/settings" },
   { path: "/settings", component: () => import("./views/ProfileView.vue") },
 ];

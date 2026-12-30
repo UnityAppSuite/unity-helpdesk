@@ -196,6 +196,9 @@ def _get_capabilities(user=None):
 			"can_view_dashboard": bool(is_helpdesk_user),
 			"can_view_agent_dashboard": bool(is_helpdesk_admin),
 			"can_manage_unity_settings": bool(is_super_admin),
+			# Optional app: reply drafts and the Intelligence tab.
+			"has_intelligence": bool(is_helpdesk_user)
+			and "unity_helpdesk_intelligence" in frappe.get_installed_apps(),
 		}
 	)
 	cache[user] = capabilities

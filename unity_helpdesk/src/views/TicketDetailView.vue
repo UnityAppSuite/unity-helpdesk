@@ -568,10 +568,11 @@
           <div class="compose-tabs">
             <button
               class="compose-tab"
-              :class="{ active: composeMode === 'reply' }"
+              :class="{ active: composeMode === 'reply' && !intelligenceOpen }"
               type="button"
               @click="
                 composeMode = 'reply';
+                intelligenceOpen = false;
                 actionError = '';
               "
             >
@@ -579,17 +580,44 @@
             </button>
             <button
               class="compose-tab compose-tab-comment"
-              :class="{ active: composeMode === 'comment' }"
+              :class="{
+                active: composeMode === 'comment' && !intelligenceOpen,
+              }"
               type="button"
               @click="
                 composeMode = 'comment';
+                intelligenceOpen = false;
                 actionError = '';
               "
             >
               Internal Note
             </button>
+            <button
+              v-if="hasIntelligence"
+              class="compose-tab"
+              :class="{ active: intelligenceOpen }"
+              type="button"
+              @click="intelligenceOpen = true"
+            >
+              Intelligence
+              <template v-if="draftInfo?.suggestions.length"
+                >({{ draftInfo.suggestions.length }})</template
+              >
+            </button>
           </div>
-          <div class="detail-body stack">
+          <div
+            v-if="hasIntelligence"
+            v-show="intelligenceOpen"
+            class="detail-body"
+          >
+            <TicketIntelligence
+              :ticket-id="props.ticketId"
+              :info="draftInfo"
+              @use="useSuggestion"
+              @changed="replyDraftKey += 1"
+            />
+          </div>
+          <div v-show="!intelligenceOpen" class="detail-body stack">
             <p v-if="actionError" class="error">{{ actionError }}</p>
             <div v-if="composeMode === 'reply'" class="reply-recipients">
               <div class="reply-recipient-row">
@@ -639,6 +667,18 @@
                 />
               </div>
             </div>
+            <ReplyDraft
+              v-if="hasIntelligence"
+              v-show="composeMode === 'reply'"
+              ref="replyDraftRef"
+              :ticket-id="props.ticketId"
+              :html="composerDrafts.reply"
+              :composer-empty="!hasMeaningfulHtml(composerDrafts.reply)"
+              :refresh-key="replyDraftKey"
+              @fill="fillReply"
+              @open="intelligenceOpen = true"
+              @loaded="draftInfo = $event"
+            />
             <TinyMceEditor
               ref="editorRef"
               v-model="composerHtml"
@@ -878,6 +918,8 @@ import { computed, inject, nextTick, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import TinyMceEditor from "@desk/components/TinyMceEditor.vue";
 import EmailChipInput from "../components/EmailChipInput.vue";
+import ReplyDraft from "../components/ReplyDraft.vue";
+import TicketIntelligence from "../components/TicketIntelligence.vue";
 import {
   AuthRedirectError,
   call,
@@ -945,19 +987,44 @@ const composerDrafts = reactive({ reply: "", comment: "" });
 function draftKey(mode) {
   return `unity:draft:${props.ticketId || "new"}:${mode}`;
 }
+function setComposerDraft(mode, val) {
+  const value = val || "";
+  composerDrafts[mode] = value;
+  try {
+    const k = draftKey(mode);
+    if (value.trim()) sessionStorage.setItem(k, value);
+    else sessionStorage.removeItem(k);
+  } catch {
+    /* sessionStorage unavailable — in-memory draft still works */
+  }
+}
+// Suggested reply: always goes to the Reply tab, also while a note is open.
+function fillReply(html) {
+  setComposerDraft("reply", html);
+}
+const replyDraftKey = ref(0); // changes after a send, to ask for a new draft
+// The Intelligence tab of the ticket. composeMode does not change while it is
+// open, so the text in the editor stays as it is.
+const hasIntelligence = computed(
+  () => !!unitySession?.capabilities?.has_intelligence
+);
+const intelligenceOpen = ref(false);
+const draftInfo = ref(undefined);
+const replyDraftRef = ref(null);
+function useSuggestion(item) {
+  if (!replyDraftRef.value?.use(item)) return;
+  composeMode.value = "reply";
+  intelligenceOpen.value = false;
+}
+watch(
+  () => props.ticketId,
+  () => {
+    intelligenceOpen.value = false;
+  }
+);
 const composerHtml = computed({
   get: () => composerDrafts[composeMode.value] || "",
-  set: (val) => {
-    const value = val || "";
-    composerDrafts[composeMode.value] = value;
-    try {
-      const k = draftKey(composeMode.value);
-      if (value.trim()) sessionStorage.setItem(k, value);
-      else sessionStorage.removeItem(k);
-    } catch {
-      /* sessionStorage unavailable — in-memory draft still works */
-    }
-  },
+  set: (val) => setComposerDraft(composeMode.value, val),
 });
 const composerAttachments = ref([]);
 // ---- Reply recipients -------------------------------------------------------
@@ -2182,6 +2249,7 @@ async function sendReply() {
       ),
     });
     await resetComposer();
+    replyDraftKey.value += 1;
     // Per-reply redirect only: the next reply goes back to the ticket's sender,
     // with Cc carried over from what was just sent (reply-all continuity). Bcc
     // is a one-off choice and is cleared.

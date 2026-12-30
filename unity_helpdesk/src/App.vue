@@ -45,6 +45,13 @@
         >
           Dashboard
         </RouterLink>
+        <RouterLink
+          v-if="canReviewIntelligence"
+          to="/intelligence"
+          @click="sidebarOpen = false"
+        >
+          Intelligence
+        </RouterLink>
         <template v-if="canManageUnitySettings">
           <p>Management</p>
           <RouterLink
@@ -1365,6 +1372,10 @@ const canViewMyTickets = computed(
 const canViewAllTickets = computed(
   () => !!capabilities.value.can_view_all_tickets
 );
+// The page to review and set up. Agents use the tab on each ticket.
+const canReviewIntelligence = computed(
+  () => !!capabilities.value.has_intelligence && canViewAllTickets.value
+);
 const canManageAgents = computed(() => !!capabilities.value.can_manage_agents);
 const canManageUnitySettings = computed(
   () => !!capabilities.value.can_manage_unity_settings
@@ -1455,6 +1466,10 @@ function enforceRouteAccess() {
     return;
   }
   if (route.path === "/tickets/all" && !canViewAllTickets.value) {
+    router.replace("/tickets/my");
+    return;
+  }
+  if (route.path === "/intelligence" && !canReviewIntelligence.value) {
     router.replace("/tickets/my");
     return;
   }
