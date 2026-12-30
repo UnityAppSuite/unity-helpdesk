@@ -243,6 +243,31 @@
               <td>{{ percent(jobs.evaluation.result.without_age[key]) }}</td>
             </tr>
           </table>
+          <template v-if="aiResult">
+            <p>
+              Drafts with and without the local AI, on the latest
+              {{ aiResult.tested }} questions.
+              <template v-if="aiResult.seconds_each">
+                The AI needed {{ aiResult.seconds_each }} seconds for each one.
+              </template>
+            </p>
+            <p v-if="aiResult.failed" class="error" role="alert">
+              The AI did not answer {{ times(aiResult.failed) }}.
+              {{ aiResult.error }}
+            </p>
+            <table v-if="aiResult.with_ai" class="intelligence-table">
+              <tr>
+                <th></th>
+                <th>Without AI</th>
+                <th>With AI</th>
+              </tr>
+              <tr v-for="[key, label] in DRAFT_MEASURES" :key="key">
+                <td>{{ label }}</td>
+                <td>{{ percent(aiResult.without_ai[key]) }}</td>
+                <td>{{ percent(aiResult.with_ai[key]) }}</td>
+              </tr>
+            </table>
+          </template>
         </div>
       </section>
       <p v-if="canManageSettings">
@@ -266,6 +291,11 @@ const MEASURES = [
   ["first_correct", "First suggestion is correct"],
   ["in_first_five", "Correct answer is in the first five"],
   ["no_suggestion", "No suggestion"],
+];
+const DRAFT_MEASURES = [
+  ["correct", "Correct draft"],
+  ["wrong", "Wrong draft"],
+  ["no_draft", "No draft"],
 ];
 const session = inject("unitySession", null);
 const canReview = computed(() => !!session?.capabilities?.can_view_all_tickets);
@@ -367,6 +397,8 @@ const loadAnswers = (next) =>
 
 // ---- Set up --------------------------------------------------------------------
 const jobs = reactive({ history: null, evaluation: null });
+// Only there if a local AI is set up in HI Settings.
+const aiResult = computed(() => jobs.evaluation?.result?.ai);
 const running = (job) => job?.state === "Running";
 let timer = null;
 
